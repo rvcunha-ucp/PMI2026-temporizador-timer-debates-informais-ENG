@@ -17,9 +17,14 @@
       background-position: calc(100% - 24px) 20px;
       font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
       color: #fff;
-      transition: background-color 1s;
     }
-    body.finished { background-color: #052e16; }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+    }
 
     #sidebar {
       position: fixed;
@@ -156,22 +161,50 @@
       align-items: center; text-align: center;
     }
     #finished-screen.visible { display: flex; }
-    #fin-emoji  { font-size: 66px; margin-bottom: 13px; }
-    #fin-title  { font-size: 31px; font-weight: 800; color: #4ade80; margin-bottom: 9px; }
-    #fin-sub    { font-size: 15px; color: #86efac; margin-bottom: 44px; }
-    #fin-btns   { display: flex; gap: 13px; justify-content: center; }
-    #btn-applause { background: #14532d; color: #4ade80; }
+
+    #fin-emoji {
+      font-size: 88px;
+      margin-bottom: 13px;
+      animation: popBounce 0.6s cubic-bezier(.36,1.56,.64,1) both;
+    }
+    @keyframes popBounce {
+      0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+      60%  { transform: scale(1.25) rotate(6deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    #fin-title {
+      font-size: 44px; font-weight: 800; color: #fff;
+      margin-bottom: 9px;
+      animation: fadeSlideUp 0.5s 0.2s ease both;
+    }
+    #fin-sub {
+      font-size: 17px; color: #cbd5e1;
+      margin-bottom: 44px;
+      animation: fadeSlideUp 0.5s 0.35s ease both;
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    #fin-btns { display: flex; gap: 13px; justify-content: center;
+                animation: fadeSlideUp 0.5s 0.5s ease both; }
+    #btn-applause { background: #1e3a6e; color: #fff; }
     #btn-restart  { background: #1e3a6e; }
 
     #footer {
-      position: fixed; bottom: 18px; left: 22px;
+      position: fixed; bottom: 18px; right: 22px;
       font-size: 12px; color: rgba(255,255,255,0.4);
       letter-spacing: 0.04em; line-height: 1.7;
       user-select: none;
+      text-align: right;
     }
   </style>
 </head>
 <body>
+
+  <canvas id="confetti-canvas"></canvas>
 
   <div id="footer">
     Multidisciplinary Project I<br />
@@ -216,26 +249,93 @@
     </div>
 
     <div id="finished-screen">
-      <div id="fin-emoji">🎉</div>
+      <div id="fin-emoji">🏆</div>
       <div id="fin-title">Debate complete!</div>
       <div id="fin-sub">Well done to all teams.</div>
       <div id="fin-btns">
-        <button id="btn-applause" class="ctrl" onclick="playApplause()">👏 Applause</button>
+        <button id="btn-applause" class="ctrl" onclick="triggerApplause()">👏 Applause</button>
         <button id="btn-restart"  class="ctrl" onclick="resetDebate()">↺ Restart</button>
       </div>
     </div>
   </div>
 
 <script>
+/* ── Confetti engine ─────────────────────────────────────────────────────── */
+(function(){
+  const canvas = document.getElementById("confetti-canvas");
+  const ctx = canvas.getContext("2d");
+  let particles = [];
+  let animId = null;
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const COLORS = ["#fff","#fbbf24","#f87171","#34d399","#60a5fa","#c084fc","#fb923c"];
+
+  function spawn(n) {
+    for (let i = 0; i < n; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: -10 - Math.random() * 200,
+        vx: (Math.random() - 0.5) * 4,
+        vy: 2 + Math.random() * 5,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.3,
+        w: 8 + Math.random() * 8,
+        h: 4 + Math.random() * 4,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        alpha: 1,
+        decay: 0.008 + Math.random() * 0.006,
+      });
+    }
+  }
+
+  function frame() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles = particles.filter(p => p.alpha > 0);
+    for (const p of particles) {
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.12;
+      p.vx *= 0.99;
+      p.angle += p.spin;
+      p.alpha -= p.decay;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      ctx.restore();
+    }
+    if (particles.length > 0) animId = requestAnimationFrame(frame);
+    else animId = null;
+  }
+
+  window.launchConfetti = function(big) {
+    spawn(big ? 320 : 180);
+    if (big) {
+      setTimeout(() => spawn(200), 600);
+      setTimeout(() => spawn(180), 1400);
+      setTimeout(() => spawn(160), 2400);
+    }
+    if (!animId) animId = requestAnimationFrame(frame);
+  };
+})();
+
+/* ── Debate logic ─────────────────────────────────────────────────────────── */
 const PHASES = [
   { label:"Presentation",  team:"Defence",    duration:120 },
   { label:"Presentation",  team:"Opposition", duration:120 },
   { label:"Conference 1",  team:"Both",       duration:60  },
-  { label:"Refutation 1",    team:"Defence",    duration:120 },
-  { label:"Refutation 1",    team:"Opposition", duration:120 },
+  { label:"Refutation 1",  team:"Defence",    duration:120 },
+  { label:"Refutation 1",  team:"Opposition", duration:120 },
   { label:"Conference 2",  team:"Both",       duration:60  },
-  { label:"Refutation 2",    team:"Defence",    duration:60  },
-  { label:"Refutation 2",    team:"Opposition", duration:60  },
+  { label:"Refutation 2",  team:"Defence",    duration:60  },
+  { label:"Refutation 2",  team:"Opposition", duration:60  },
   { label:"Conference 3",  team:"Both",       duration:60  },
   { label:"Conclusion",    team:"Defence",    duration:60  },
   { label:"Conclusion",    team:"Opposition", duration:60  },
@@ -248,6 +348,7 @@ let phaseIdx   = 0;
 let timeLeft   = PHASES[0].duration;
 let running    = false;
 let done       = false;
+let pendingFinish = false;
 let finished   = false;
 let interp     = null;
 let interpTime = APARTE_DUR;
@@ -256,8 +357,13 @@ let interpTimer= null;
 
 function playSound(f) { try { new Audio(f).play().catch(()=>{}); } catch(e){} }
 function playBell()     { playSound("boxing bell.wav"); }
-function playGong()   { playSound("meditation gong.wav"); }
+function playGong()     { playSound("meditation gong.wav"); }
 function playApplause() { playSound("applause.wav"); }
+
+function triggerApplause() {
+  playApplause();
+  launchConfetti(true);
+}
 
 function fmt(s) {
   const m = Math.floor(Math.abs(s)/60), sec = Math.abs(s)%60;
@@ -314,19 +420,23 @@ function updateButtons() {
   const noI = NO_INTERP.includes(ph.label) || ph.team==="Both";
   document.getElementById("btn-prev").style.visibility = phaseIdx===0 ? "hidden" : "visible";
   document.getElementById("btn-prev").disabled = phaseIdx===0;
-  document.getElementById("btn-start").disabled = !!interp;
+  document.getElementById("btn-start").disabled = !!interp || pendingFinish;
   const lbl = running ? "⏸  Pause" : (timeLeft<PHASES[phaseIdx].duration ? "▶  Resume" : "▶  Start");
   document.getElementById("btn-start").textContent = lbl;
   document.getElementById("btn-start").className = "ctrl"+(running?" running":"");
-  document.getElementById("btn-interp").style.display = (!noI&&!interp) ? "inline-block" : "none";
-  document.getElementById("no-interp").style.display  = noI ? "block" : "none";
+  document.getElementById("btn-interp").style.display = (!noI&&!interp&&!pendingFinish) ? "inline-block" : "none";
+  document.getElementById("no-interp").style.display  = (noI && !pendingFinish) ? "block" : "none";
+  if (pendingFinish) {
+    document.getElementById("btn-interp").style.display = "none";
+    document.getElementById("no-interp").style.display  = "none";
+  }
 }
 
 function render() {
   if (finished) {
     document.getElementById("debate-view").style.display = "none";
     document.getElementById("finished-screen").classList.add("visible");
-    document.body.classList.add("finished"); return;
+    return;
   }
   document.getElementById("debate-view").style.display = "flex";
   const ph = PHASES[phaseIdx];
@@ -343,7 +453,9 @@ function startMainTicker() {
     if (timeLeft <= 0) {
       timeLeft=0; clearInterval(mainTimer); running=false; done=true;
       playGong();
-      if (phaseIdx===PHASES.length-1) { finished=true; playApplause(); }
+      if (phaseIdx === PHASES.length - 1) {
+        pendingFinish = true;
+      }
       render();
     } else { updateRing(); }
   }, 1000);
@@ -368,6 +480,7 @@ function startInterpTicker() {
 }
 
 function toggleRun() {
+  if (pendingFinish) return;
   if (done && phaseIdx<PHASES.length-1) return;
   if (!running) playBell();
   running=!running;
@@ -376,19 +489,34 @@ function toggleRun() {
 }
 
 function goNext() {
-  if (finished) { playApplause(); return; }
+  if (finished) { triggerApplause(); return; }
+
+  if (pendingFinish) {
+    pendingFinish = false;
+    finished = true;
+    render();
+    setTimeout(() => {
+      playApplause();
+      launchConfetti(true);
+    }, 120);
+    return;
+  }
+
   clearInterval(mainTimer);
-  if (phaseIdx>=PHASES.length-1) { finished=true; playApplause(); render(); return; }
+  if (phaseIdx >= PHASES.length - 1) {
+    pendingFinish = true; render(); return;
+  }
   phaseIdx++; timeLeft=PHASES[phaseIdx].duration;
   running=false; done=false; interp=null;
   playGong(); render();
 }
 
 function goPrev() {
+  if (finished) return;
   if (phaseIdx===0) return;
   clearInterval(mainTimer);
   phaseIdx--; timeLeft=PHASES[phaseIdx].duration;
-  running=false; done=false; interp=null; render();
+  running=false; done=false; pendingFinish=false; interp=null; render();
 }
 
 function startInterp() {
@@ -412,11 +540,41 @@ function skipInterp() {
 function resetDebate() {
   clearInterval(mainTimer); clearInterval(interpTimer);
   phaseIdx=0; timeLeft=PHASES[0].duration;
-  running=false; done=false; finished=false; interp=null;
-  document.body.classList.remove("finished");
+  running=false; done=false; finished=false; pendingFinish=false; interp=null;
   document.getElementById("finished-screen").classList.remove("visible");
   render();
 }
+
+document.addEventListener("keydown", function (e) {
+  if (["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) return;
+
+  const ADVANCE = ["PageDown","ArrowRight","Period"," ","Enter"];
+  const BACK    = ["PageUp","ArrowLeft","Escape","Backspace"];
+
+  if (ADVANCE.includes(e.key)) {
+    e.preventDefault();
+    if (finished)       { triggerApplause(); return; }
+    if (interp)         { skipInterp();      return; }
+    if (pendingFinish)  { goNext();          return; }
+    if (done)           { goNext();          return; }
+    toggleRun();
+    return;
+  }
+
+  if (BACK.includes(e.key)) {
+    e.preventDefault();
+    if (e.key === "Escape" && !finished) goPrev();
+    else if (e.key !== "Escape")         goPrev();
+    return;
+  }
+
+  if (e.key === "i" || e.key === "I" || e.key === "F5") {
+    e.preventDefault();
+    const btn = document.getElementById("btn-interp");
+    if (btn && btn.style.display !== "none") startInterp();
+    return;
+  }
+});
 
 render();
 </script>
